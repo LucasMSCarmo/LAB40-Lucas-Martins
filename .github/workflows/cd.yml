@@ -1,0 +1,36 @@
+name: CD Simulado
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir imagem Docker de entrega
+        run: |
+          IMAGE_TAG="lab40:feature16-${GITHUB_SHA::7}"
+          docker build --pull -t "$IMAGE_TAG" -t lab40:feature16 .
+          docker save lab40:feature16 -o lab40-feature16.tar
+
+          {
+            echo "repository=${GITHUB_REPOSITORY}"
+            echo "ref=${GITHUB_REF}"
+            echo "sha=${GITHUB_SHA}"
+            echo "tag=${IMAGE_TAG}"
+            echo "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > deployment-record.txt
+
+      - name: Publicar artefato de entrega
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab40-delivery-record
+          path: |
+            lab40-feature16.tar
+            deployment-record.txt
+          retention-days: 7

@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:smoke
+      - run: npm audit --audit-level=high
+
+      - name: Build da imagem Docker
+        run: docker build --pull -t lab40:feature16 .
+
+      - name: Testar container Docker
+        run: |
+          docker run -d --name lab40-container -p 3000:3000 lab40:feature16
+          trap 'docker logs lab40-container || true; docker stop lab40-container || true; docker rm lab40-container || true' EXIT
+          for i in $(seq 1 10); do
+            if curl --fail -s http://localhost:3000/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          docker ps
+          curl --fail http://localhost:3000/health
+          curl --fail -X POST http://localhost:3000/api/features/16 \
+            -H "Content-Type: application/json" \
+            -d '{"nome":"Ada Lovelace Byron"}'
+
+      - name: Salvar imagem Docker como artefato
+        run: docker save lab40:feature16 -o lab40-feature16.tar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab40-docker-image
+          path: lab40-feature16.tar
